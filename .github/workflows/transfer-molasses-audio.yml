@@ -1,0 +1,30 @@
+name: Transfer Molasses audio
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/transfer-molasses-audio.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fish-audio-narration
+          run-id: '50237540287'
+          github-token: ${{ github.token }}
+          path: audio
+      - name: Transfer existing audio bytes
+        run: |
+          python3 - <<'PY'
+          import base64, pathlib, hashlib
+          b=pathlib.Path('audio/narration.mp3').read_bytes()
+          s=base64.b64encode(b).decode('ascii')
+          print('AUDIO_SIZE='+str(len(b)))
+          print('AUDIO_SHA256='+hashlib.sha256(b).hexdigest())
+          for i in range(0,len(s),4000):
+              print('AUDIO_CHUNK='+str(i//4000)+':'+s[i:i+4000])
+          PY
