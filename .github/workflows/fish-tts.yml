@@ -1,0 +1,49 @@
+name: Fish Audio TTS
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/fish-tts.yml', 'tts/request.txt']
+  workflow_dispatch:
+    inputs:
+      text:
+        description: 'Naskah narasi Indonesia'
+        required: true
+        default: 'Bayangkan kamu dikejar gelombang raksasa. Tapi ini bukan air, melainkan sirup!'
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate audio
+        env:
+          FISH_API_KEY: ${{ secrets.FISH_API_KEY }}
+          TTS_TEXT: ${{ inputs.text }}
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.error
+          from pathlib import Path
+          key = os.environ.get("FISH_API_KEY")
+          if not key:
+              raise SystemExit("Missing FISH_API_KEY repository secret")
+          text = os.environ.get("TTS_TEXT") or (Path("tts/request.txt").read_text() if Path("tts/request.txt").exists() else "Bayangkan kamu dikejar gelombang raksasa. Tapi ini bukan air, melainkan sirup!")
+          req = urllib.request.Request("https://api.fish.audio/v1/tts", data=json.dumps({"text": text, "reference_id": "4925c7d28174464eafc671efc372596b", "format": "mp3"}).encode(), headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"}, method="POST")
+          try:
+              with urllib.request.urlopen(req, timeout=120) as res:
+                  audio = res.read()
+                  if not audio or "json" in res.headers.get("Content-Type", ""):
+                      raise SystemExit("Unexpected audio response")
+          except urllib.error.HTTPError as e:
+              raise SystemExit(f"Fish Audio HTTP {e.code}")
+          Path("narration.mp3").write_bytes(audio)
+          print(f"Generated {len(audio)} bytes")
+          PY
+      - name: Upload audio
+        uses: actions/upload-artifact@v4
+        with:
+          name: fish-audio-narration
+          path: narration.mp3
+          retention-days: 7
+          if-no-files-found: error
